@@ -1,0 +1,801 @@
+openapi: 3.1.0
+info:
+  title: Taxi AI Backend API
+  version: 1.0.0
+  description: API for the Taxi AI backend, including WebSocket events.
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      summary: Service health
+      responses:
+        "200":
+          description: Health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/voice:
+    post:
+      summary: Submit a voice request
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - voice
+              properties:
+                voice:
+                  type: string
+                  format: binary
+                lat:
+                  type: number
+                  format: double
+                lng:
+                  type: number
+                  format: double
+      responses:
+        "200":
+          description: Conversation response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationResponse"
+        "202":
+          description: Async transcription started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProcessingResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/text:
+    post:
+      summary: Submit a text request
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TextRequest"
+      responses:
+        "200":
+          description: Conversation response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/address:
+    post:
+      summary: Save a user address
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressRequest"
+      responses:
+        "200":
+          description: Address saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddressResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/reset:
+    post:
+      summary: Reset conversation state and history
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      responses:
+        "200":
+          description: Reset response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResetResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/debug/{phone}:
+    get:
+      summary: Debug conversation state
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      responses:
+        "200":
+          description: Debug response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DebugResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/transcription/{docId}:
+    get:
+      summary: Get async transcription status
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+        - name: docId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Processing or ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscriptionStatusResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/user/{phone}:
+    get:
+      summary: Get user with addresses
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      responses:
+        "200":
+          description: User response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "404":
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/webhooks/xosum:
+    post:
+      summary: Receive Xosum transcription webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/XosumWebhookPayload"
+      responses:
+        "200":
+          description: Webhook accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "400":
+          description: Invalid payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Invalid secret
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/test/seed:
+    post:
+      summary: Seed test user and addresses (optional)
+      description: Available only when ALLOW_TEST_SEED=true.
+      parameters:
+        - $ref: "#/components/parameters/UserPhone"
+        - $ref: "#/components/parameters/AuthTimestamp"
+        - $ref: "#/components/parameters/AuthNonce"
+        - $ref: "#/components/parameters/AuthSignature"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeedRequest"
+      responses:
+        "200":
+          description: Seeded user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeedResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ws:
+    get:
+      summary: WebSocket connection for events
+      description: Use query param phone or X-User-Phone header to identify the user. Server pushes connected and order.created events.
+      parameters:
+        - name: phone
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserPhoneOptional"
+      responses:
+        "101":
+          description: Switching Protocols
+  /api/ws:
+    get:
+      summary: WebSocket connection for events
+      description: Same as /ws.
+      parameters:
+        - name: phone
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: "#/components/parameters/UserPhoneOptional"
+      responses:
+        "101":
+          description: Switching Protocols
+components:
+  parameters:
+    UserPhone:
+      name: X-User-Phone
+      in: header
+      required: true
+      schema:
+        type: string
+    UserPhoneOptional:
+      name: X-User-Phone
+      in: header
+      required: false
+      schema:
+        type: string
+    AuthTimestamp:
+      name: X-Auth-Timestamp
+      in: header
+      required: true
+      description: Required when AUTH_HMAC_SECRET is set.
+      schema:
+        type: string
+    AuthNonce:
+      name: X-Auth-Nonce
+      in: header
+      required: true
+      description: Required when AUTH_HMAC_SECRET is set.
+      schema:
+        type: string
+    AuthSignature:
+      name: X-Auth-Signature
+      in: header
+      required: true
+      description: Required when AUTH_HMAC_SECRET is set.
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    StatusResponse:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        database_ok:
+          type: boolean
+        redis_ok:
+          type: boolean
+        users_count:
+          type: integer
+      required:
+        - status
+        - timestamp
+    TextRequest:
+      type: object
+      properties:
+        text:
+          type: string
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+      required:
+        - text
+    ConversationResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        request_id:
+          type: string
+        transcript:
+          type: string
+        action:
+          type: string
+          description: Action decided by the assistant.
+          example: call_taxi
+        message:
+          type: string
+        order_number:
+          type: string
+        eta:
+          type: string
+      required:
+        - status
+        - request_id
+        - transcript
+        - action
+        - message
+    ProcessingResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: processing
+        request_id:
+          type: string
+        doc_id:
+          type: string
+        message:
+          type: string
+      required:
+        - status
+        - request_id
+        - doc_id
+    ResetResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: reset
+      required:
+        - status
+    DebugResponse:
+      type: object
+      properties:
+        debug:
+          type: string
+      required:
+        - debug
+    AddressRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+        type:
+          type: string
+          example: home
+        address:
+          type: string
+        label:
+          type: string
+        is_default:
+          type: boolean
+      required:
+        - phone
+        - type
+        - address
+    AddressResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        message:
+          type: string
+      required:
+        - status
+        - message
+    TranscriptionStatusResponse:
+      oneOf:
+        - type: object
+          properties:
+            status:
+              type: string
+              example: processing
+          required:
+            - status
+        - type: object
+          properties:
+            status:
+              type: string
+              example: ready
+            doc_id:
+              type: string
+            transcript:
+              type: string
+            lat:
+              type: number
+              format: double
+            lng:
+              type: number
+              format: double
+          required:
+            - status
+            - doc_id
+            - transcript
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Address:
+      type: object
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        type:
+          type: string
+        label:
+          type: string
+        address:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        is_default:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    UserResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Address"
+        count:
+          type: integer
+      required:
+        - user
+        - addresses
+        - count
+    SeedRequest:
+      type: object
+      properties:
+        phone:
+          type: string
+        addresses:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              label:
+                type: string
+              address:
+                type: string
+              is_default:
+                type: boolean
+    SeedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+      required:
+        - status
+        - user
+    XosumWebhookPayload:
+      type: object
+      properties:
+        event_type:
+          type: string
+        secret:
+          type: string
+        docId:
+          type: string
+        transcription:
+          type: string
+        metadata:
+          type: object
+      required:
+        - event_type
+        - docId
+        - transcription
+    WSEventConnected:
+      type: object
+      properties:
+        event:
+          type: string
+          example: connected
+        timestamp:
+          type: string
+          format: date-time
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+      required:
+        - event
+        - timestamp
+        - user
+    WSEventOrderCreated:
+      type: object
+      properties:
+        event:
+          type: string
+          example: order.created
+        timestamp:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+        transcript:
+          type: string
+        language:
+          type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+        order:
+          type: object
+          properties:
+            id:
+              type: string
+            order_number:
+              type: string
+            from_address:
+              type: string
+            to_address:
+              type: string
+            status:
+              type: string
+            eta:
+              type: string
+            created_at:
+              type: string
+              format: date-time
+          required:
+            - id
+            - order_number
+            - from_address
+            - to_address
+            - status
+            - created_at
+      required:
+        - event
+        - timestamp
+        - user
+        - order
+    WSEventAssistantQuestion:
+      type: object
+      properties:
+        event:
+          type: string
+          example: assistant.question
+        timestamp:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+        transcript:
+          type: string
+        language:
+          type: string
+        action:
+          type: string
+          example: ask_clarification
+        message:
+          type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+      required:
+        - event
+        - timestamp
+        - message
+        - user
+    WSEventAssistantMessage:
+      type: object
+      properties:
+        event:
+          type: string
+          example: assistant.message
+        timestamp:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+        transcript:
+          type: string
+        language:
+          type: string
+        action:
+          type: string
+        message:
+          type: string
+        response:
+          type: object
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+      required:
+        - event
+        - timestamp
+        - user
+    WSEventAssistantError:
+      type: object
+      properties:
+        event:
+          type: string
+          example: assistant.error
+        timestamp:
+          type: string
+          format: date-time
+        message:
+          type: string
+        response:
+          type: object
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+      required:
+        - event
+        - timestamp
+        - message
+        - user
+    WSEventChatReset:
+      type: object
+      properties:
+        event:
+          type: string
+          example: chat.reset
+        timestamp:
+          type: string
+          format: date-time
+        message:
+          type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+            phone:
+              type: string
+          required:
+            - id
+            - phone
+      required:
+        - event
+        - timestamp
+        - message
+        - user

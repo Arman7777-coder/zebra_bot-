@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taxi AI WebSocket Console</title>
+  <style>
+    :root {
+      --bg: #f2efe8;
+      --ink: #1c1a17;
+      --muted: #6a6157;
+      --card: #fffdfa;
+      --border: #e4ded1;
+      --accent: #0c5a6f;
+      --accent-2: #b13c2e;
+      --user: #0c5a6f;
+      --assistant: #f4eee3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      background: radial-gradient(circle at 10% 5%, #fff8ee, var(--bg));
+      color: var(--ink);
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 28px auto 40px;
+      padding: 0 16px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      letter-spacing: 0.5px;
+      font-size: 30px;
+    }
+    .tagline {
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.08);
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin: 10px 0 6px;
+    }
+    input[type="text"], input[type="number"], input[type="password"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 15px;
+      font-family: inherit;
+    }
+    textarea { min-height: 120px; }
+    button {
+      margin-top: 10px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    button.secondary { background: #8f8274; }
+    button.danger { background: var(--accent-2); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .row {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    }
+    .inline {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .chat {
+      height: 320px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      background: #faf7f1;
+    }
+    .msg {
+      display: inline-block;
+      padding: 10px 12px;
+      border-radius: 14px;
+      margin: 6px 0;
+      max-width: 80%;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+    .msg.user { background: var(--user); color: #fff; margin-left: auto; }
+    .msg.assistant { background: var(--assistant); color: var(--ink); margin-right: auto; }
+    .event-log {
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 8px 10px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      background: #f7f1e7;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 12px;
+    }
+    .event-line { margin: 3px 0; white-space: pre-wrap; }
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Taxi AI WebSocket Console</h1>
+    <div class="tagline">Connect via WebSocket only. Test all events from the backend.</div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Connection</h3>
+        <label for="phone">User Phone</label>
+        <input id="phone" type="text" placeholder="+374xxxxxxxx" />
+
+        <label for="wsPath">WebSocket Path</label>
+        <select id="wsPath">
+          <option value="/ws">/ws</option>
+          <option value="/api/ws">/api/ws</option>
+        </select>
+
+        <label for="hmacSecret">HMAC Secret (optional, for testing)</label>
+        <input id="hmacSecret" type="password" placeholder="server secret (testing only)" />
+        <div class="note">In production, the server should generate HMAC. Do not ship secret in the app.</div>
+
+        <div class="inline">
+          <button id="connectWs">Connect</button>
+          <button id="disconnectWs" class="secondary" disabled>Disconnect</button>
+        </div>
+        <div class="meta" id="wsMeta">WebSocket: disconnected.</div>
+      </div>
+
+      <div class="card">
+        <h3>Send Events</h3>
+        <label for="text">Text Message</label>
+        <input id="text" type="text" placeholder="Type a message" />
+
+        <div class="row">
+          <div>
+            <label for="lat">Lat (optional)</label>
+            <input id="lat" type="number" step="0.000001" placeholder="40.1872" />
+          </div>
+          <div>
+            <label for="lng">Lng (optional)</label>
+            <input id="lng" type="number" step="0.000001" placeholder="44.5152" />
+          </div>
+          <div>
+            <label for="requestId">Request ID (optional)</label>
+            <input id="requestId" type="text" placeholder="uuid" />
+          </div>
+        </div>
+
+        <div class="inline">
+          <button id="sendText">Send client.message</button>
+          <button id="sendPing" class="secondary">Send ping</button>
+          <button id="sendReset" class="danger">Send reset</button>
+        </div>
+
+        <label for="rawEvent">Raw JSON Event</label>
+        <textarea id="rawEvent" placeholder='{"event":"client.message","text":"hello"}'></textarea>
+        <button id="sendRaw" class="secondary">Send Raw JSON</button>
+
+        <div class="note">Server events you can observe: connected, pong, assistant.message, assistant.question, assistant.error, order.created, chat.reset.</div>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:16px;">
+      <div class="card">
+        <h3>Chat</h3>
+        <div class="chat" id="chat"></div>
+      </div>
+      <div class="card">
+        <h3>Event Log</h3>
+        <div class="event-log" id="wsLog"></div>
+        <button id="clearLog" class="secondary">Clear Log</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const wsMeta = document.getElementById("wsMeta");
+    const chatBox = document.getElementById("chat");
+    const wsLog = document.getElementById("wsLog");
+    const connectWsButton = document.getElementById("connectWs");
+    const disconnectWsButton = document.getElementById("disconnectWs");
+    const sendTextButton = document.getElementById("sendText");
+    const sendPingButton = document.getElementById("sendPing");
+    const sendResetButton = document.getElementById("sendReset");
+    const sendRawButton = document.getElementById("sendRaw");
+    const clearLogButton = document.getElementById("clearLog");
+
+    let ws = null;
+
+    function updateWsMeta(text) {
+      wsMeta.textContent = "WebSocket: " + text;
+    }
+
+    function appendMessage(text, role) {
+      const msg = document.createElement("div");
+      msg.className = "msg " + role;
+      msg.textContent = text;
+      const wrap = document.createElement("div");
+      wrap.style.display = "flex";
+      wrap.appendChild(msg);
+      chatBox.appendChild(wrap);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendWsLine(text) {
+      const line = document.createElement("div");
+      line.className = "event-line";
+      line.textContent = text;
+      wsLog.appendChild(line);
+      wsLog.scrollTop = wsLog.scrollHeight;
+    }
+
+    function wsEndpoint(path) {
+      const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      return `${scheme}://${window.location.host}${path}`;
+    }
+
+    async function hmacSha256Hex(secret, message) {
+      const encoder = new TextEncoder();
+      const key = await window.crypto.subtle.importKey(
+        "raw",
+        encoder.encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const signature = await window.crypto.subtle.sign("HMAC", key, encoder.encode(message));
+      return Array.from(new Uint8Array(signature))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+
+    async function buildWsUrl() {
+      const phone = document.getElementById("phone").value.trim();
+      const path = document.getElementById("wsPath").value;
+      if (!phone) {
+        throw new Error("Phone is required");
+      }
+      const params = new URLSearchParams({ phone });
+      const secret = document.getElementById("hmacSecret").value.trim();
+      if (secret) {
+        const ts = Math.floor(Date.now() / 1000).toString();
+        const nonce = window.crypto.randomUUID ? window.crypto.randomUUID() : Math.random().toString(36).slice(2);
+        const payload = [phone, "GET", path, ts, nonce].join("\n");
+        const sig = await hmacSha256Hex(secret, payload);
+        params.set("auth_ts", ts);
+        params.set("auth_nonce", nonce);
+        params.set("auth_sig", sig);
+      }
+      return `${wsEndpoint(path)}?${params.toString()}`;
+    }
+
+    async function connectWebSocket() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        return;
+      }
+      try {
+        const url = await buildWsUrl();
+        ws = new WebSocket(url);
+        updateWsMeta("connecting...");
+        connectWsButton.disabled = true;
+        disconnectWsButton.disabled = false;
+
+        ws.onopen = () => {
+          updateWsMeta("connected");
+          appendWsLine("[ws] connected");
+        };
+        ws.onclose = () => {
+          updateWsMeta("disconnected");
+          appendWsLine("[ws] closed");
+          connectWsButton.disabled = false;
+          disconnectWsButton.disabled = true;
+        };
+        ws.onerror = () => {
+          appendWsLine("[ws] error");
+        };
+        ws.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload && payload.event) {
+              appendWsLine(`[ws] ${payload.event}`);
+              if ((payload.event === "assistant.message" || payload.event === "assistant.question") && payload.message) {
+                appendMessage(payload.message, "assistant");
+              }
+              if (payload.event === "assistant.error" && payload.message) {
+                appendMessage(payload.message, "assistant");
+              }
+              return;
+            }
+          } catch {
+            // ignore JSON parse
+          }
+          appendWsLine(`[ws] ${event.data}`);
+        };
+      } catch (err) {
+        updateWsMeta("error");
+        appendWsLine("[ws] error: " + err.message);
+        connectWsButton.disabled = false;
+        disconnectWsButton.disabled = true;
+      }
+    }
+
+    function disconnectWebSocket() {
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+    }
+
+    function sendWsEvent(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        appendWsLine("[ws] not connected");
+        return;
+      }
+      ws.send(JSON.stringify(payload));
+    }
+
+    function sendClientMessage() {
+      const text = document.getElementById("text").value.trim();
+      if (!text) {
+        appendWsLine("[ws] text is empty");
+        return;
+      }
+      appendMessage(text, "user");
+      const lat = document.getElementById("lat").value.trim();
+      const lng = document.getElementById("lng").value.trim();
+      const requestId = document.getElementById("requestId").value.trim();
+      const payload = {
+        event: "client.message",
+        text,
+      };
+      if (lat) payload.lat = Number(lat);
+      if (lng) payload.lng = Number(lng);
+      if (requestId) payload.request_id = requestId;
+      sendWsEvent(payload);
+      document.getElementById("text").value = "";
+    }
+
+    function sendPing() {
+      sendWsEvent({ event: "client.ping" });
+    }
+
+    function sendReset() {
+      sendWsEvent({ event: "client.reset" });
+    }
+
+    function sendRaw() {
+      const raw = document.getElementById("rawEvent").value.trim();
+      if (!raw) {
+        appendWsLine("[ws] raw JSON is empty");
+        return;
+      }
+      try {
+        const payload = JSON.parse(raw);
+        sendWsEvent(payload);
+      } catch (err) {
+        appendWsLine("[ws] invalid JSON: " + err.message);
+      }
+    }
+
+    connectWsButton.addEventListener("click", connectWebSocket);
+    disconnectWsButton.addEventListener("click", disconnectWebSocket);
+    sendTextButton.addEventListener("click", sendClientMessage);
+    sendPingButton.addEventListener("click", sendPing);
+    sendResetButton.addEventListener("click", sendReset);
+    sendRawButton.addEventListener("click", sendRaw);
+    clearLogButton.addEventListener("click", () => { wsLog.innerHTML = ""; });
+
+    document.getElementById("text").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        sendClientMessage();
+      }
+    });
+  </script>
+</body>
+</html>
